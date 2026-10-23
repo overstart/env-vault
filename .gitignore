@@ -4,6 +4,10 @@ secrets/
 *.tmp.*
 .psub.*
 
+# Rust / cargo-dist 构建产物
+target/
+**/*.rs.bk
+
 # 编辑器/系统
 *.orig
 .DS_Store

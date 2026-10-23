@@ -1,10 +1,7 @@
-# 解密并加载密钥库到当前 shell。
+# 加载密钥库到当前 shell。
 # 用法: env-vault-load [FILE]
 function env-vault-load
-    set -l file (__env-vault-file $argv)
-    if not test -f $file
-        echo "env-vault-load: 找不到密钥库 $file" >&2
-        return 1
-    end
-    __env-vault-decrypt $file | source
+    set -l q
+    set -q argv[1]; and set q --file $argv[1]
+    env-vault $q export --format fish 2>/dev/null | source
 end

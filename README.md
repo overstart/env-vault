@@ -1,109 +1,153 @@
 # env-vault
 
-GPG 对称加密的 Fish 环境变量密钥库。磁盘零明文、一份加密文件即可跨机器迁移，提供 CLI 完成密钥的增删改查与导入导出。
+本机明文、边界 [age](https://github.com/C2SP/C2SP/blob/main/age.md) 加密的环境变量密钥库：一个 Rust 单二进制 + 一份 dotenv，登录任意 shell 即得变量，systemd user 服务零配置可读，离开本机时用 age 认证加密备份/迁移。
 
-## 为什么
+## 威胁模型（先读）
 
-- Fish 原生 `set -Ux` 写死在 `fish_variables`，绑定机器、无法迁移、不能纳入 dotfiles。
-- 明文 `secrets.fish` 无法安全备份或同步。
+密钥在**本机是明文**（`~/.local/share/env-vault/vault.env`，权限 600，目录 700），与 `~/.netrc`、`~/.aws/credentials`、`~/.ssh/id_rsa` 同模型。本机安全靠：
 
-env-vault 把所有变量加密进单个文件，需要时管道解密 `source`（明文不落地），变量以 `set -gx` 注入当前 shell。
+- 文件系统权限（600/700）与用户登录态；
+- **系统盘全盘加密（LUKS/fscrypt）**——没开全盘加密，设备失窃场景无防护；
+- **所有备份/同步工具排除 `$XDG_DATA_HOME/env-vault/`**——Timeshift、云盘目录、NAS 备份代理不读 dotfiles 的 gitignore，必须单独排除。
 
-## 依赖
-
-`fish` + `gpg`（GnuPG）。无其他运行时依赖。
+离开本机（git/U 盘/云备份/换机）只用 `export --format age` 的加密副本（scrypt 口令 + XChaCha20-Poly1305，自带篡改检测，可用标准 `age`/`rage` CLI 独立解密）。想清楚再用：本工具不重复实现磁盘加密。
 
 ## 安装
 
-### Fisher
-
-一条命令同时安装 `env-vault` 命令、自动加载与插件函数：
-
-```fish
-fisher install overstart/fish-env-vault
-```
-
-安装后新终端即可直接使用 `env-vault`（短别名 `ev`），无需任何额外的软链或 PATH 设置。
-
-### 手动
+依赖：Linux；**无运行时依赖**（age 已编译进二进制）。从旧版 gpg 库迁移时才需要 `gpg`。
 
 ```sh
-git clone https://github.com/overstart/fish-env-vault
-cd fish-env-vault
 ./install.sh
 ```
+
+按顺序：已安装跳过 → 下载 GitHub Releases 预编译包（x86_64/aarch64 musl 静态链接）→ 无网络时 `cargo install --path rust` 本地编译。
+
+其他方式：`cargo binstall env-vault`（发布版）；fisher 安装只提供 fish 插件文件，仍需另行安装二进制。
 
 ## 快速开始
 
 ```fish
-env-vault init                          # 创建密钥库，设置密码
-env-vault set GITHUB_TOKEN ghp_xxx      # 新增
-env-vault list                          # 只列变量名，免密码
-env-vault list --values                 # 连值一起看，需要密码
-env-vault get GITHUB_TOKEN              # 查看值
+env-vault init                        # 创建本机明文库（不问口令）
+env-vault set GITHUB_TOKEN            # 省略 VALUE，隐藏输入（不会进 history）
+env-vault list                        # 列变量名，免口令
+env-vault list --values               # 连值一起
+env-vault integrate bash fish systemd # 一键接入（见下）
 ```
 
-在需要的窗口执行 `env-vault-load` 并输入密码后，`echo $GITHUB_TOKEN` 即可用；变量只注入当前 shell，不影响其他终端或 tmux 的 window/pane。新开窗口不会提示密码，需要时再 `env-vault-load`。若希望启动时静默自动加载，可设置 `ENV_VAULT_PASSPHRASE`（见[脚本化](#脚本化)）。
+## 登录即有变量：三条消费链路
+
+### bash / zsh（等价 source ~/.bashrc）
+
+`env-vault integrate bash`（zsh 同理）会在 rc 文件写入幂等托管块：
+
+```sh
+test -f '/home/you/.local/share/env-vault/vault.env' && set -a && . '/home/you/.local/share/env-vault/vault.env' && set +a
+```
+
+canonical 文件就是标准 dotenv（`NAME='value'`，无 `export` 前缀），不装本工具也能 source。注意它以代码执行，文件由工具生成且权限 600；更保守可用 `eval "$(env-vault export --format sh)"`（解析器唯一权威，代价是依赖二进制）。
+
+### fish
+
+`env-vault integrate fish`（或 fisher 安装）在 conf.d 写入：
+
+```fish
+command -q env-vault 2>/dev/null
+    and env-vault export --format fish 2>/dev/null | source
+```
+
+手动控制：`env-vault-load`、`env-vault-reload`、`env-vault-unload`。
+
+### systemd user 服务
+
+两档可选：
+
+1. **全局（推荐，等价 .bashrc 心智）**：`env-vault integrate systemd` 创建软链
+
+   ```
+   ~/.config/environment.d/99-env-vault.conf → ~/.local/share/env-vault/vault.env
+   ```
+
+   user manager 启动时读入，**所有 user 服务与图形会话应用**自动继承。改库后需重新登录或 `systemctl --user daemon-reexec`，已运行的服务另需 restart。ssh 直登的 shell 不经 user manager，仍走上面的 rc 片段。
+
+2. **最小权限（备选）**：单个服务 drop-in
+
+   ```ini
+   # ~/.config/systemd/user/<服务>.service.d/env-vault.conf
+   [Service]
+   EnvironmentFile=-%h/.local/share/env-vault/vault.env
+   ```
+
+   只对该服务暴露；改库后 restart 服务即生效。使用自定义 `ENV_VAULT_FILE` 路径时必须写绝对路径（systemd 不展开普通环境变量）。
+
+含物理换行的值在 systemd EnvironmentFile/environment.d 中不受支持（systemd 限制），保存时会 warning；sh/fish 路径完整支持。
+
+## 边界加密：备份、同步、换机
+
+```fish
+env-vault export --format age -o backup.age    # 现场输两遍口令，产物可进 git/U 盘/云盘
+env-vault import backup.age                   # 新机输口令还原为本机明文
+```
+
+`backup.age` 是标准 age 格式，不装本工具也能解：`age -d backup.age`。其余导出格式：`dotenv`（默认）、`sh`（`export` 行）、`fish`（`set -gx` 行）。
+
+## 从旧版（vault.gpg）迁移
+
+```fish
+env-vault import ~/.local/share/env-vault/vault.gpg   # 输旧库口令；本机需有 gpg
+env-vault list                                          # 核对
+env-vault integrate bash zsh fish systemd
+# 确认无误后自行删除旧材料（工具不会替你删密钥）：
+rm ~/.local/share/env-vault/vault.gpg ~/.local/share/env-vault/vault.gpg.keys
+rm ~/.config/fish/conf.d/00-env-vault-pass.fish
+```
+
+无 gpg 的机器可手工解密后导入明文：`gpg -d --pinentry-mode loopback vault.gpg > vault.env && env-vault import vault.env`。
 
 ## 命令
 
 | 命令 | 说明 |
 | --- | --- |
-| `init [--force]` | 创建密钥库 |
-| `set NAME [VALUE] [--force]` | 新增变量；省略 VALUE 时安全输入。已存在需 `--force` |
-| `edit NAME [VALUE]` | 修改已有变量的值 |
-| `get NAME` | 查看变量值 |
-| `list [--values]` | 列出变量名（默认无值、免密码，读 `.keys` 索引）；`--values` 才解密需要密码 |
-| `rm NAME... [--force]` | 删除变量 |
-| `import FILE [--force]` | 从 `.env` / `.fish` / `.gpg` 导入 |
-| `export [--format fish\|dotenv\|gpg] [-o FILE]` | 导出；`-o` 输出到文件（默认 stdout） |
-| `passwd [--new-passphrase PWD]` | 修改密码；交互时先验证原密码 |
-| `path` | 显示密钥库路径 |
+| `init [--force]` | 创建本机密钥库 |
+| `set NAME [VALUE] [--force]` | 新增变量（省略 VALUE 隐藏输入） |
+| `edit NAME [VALUE]` | 修改变量 |
+| `get NAME` | 查看值 |
+| `list [--values]` | 列键名（`--values` 连值） |
+| `rm NAME... [--force]` | 删除 |
+| `import FILE [--force]` | 从 dotenv/fish/`.age`/旧 `.gpg` 导入 |
+| `export [--format dotenv\|sh\|fish\|age] [-o FILE]` | 导出 |
+| `integrate [bash\|zsh\|fish\|systemd]...` | 幂等接入；无参数对全部目标接线 |
+| `path` | 显示库路径 |
 
-全局选项：`-f, --file FILE`、`--passphrase PWD`、`-h, --help`。所有命令也可用短别名 `ev`。
+全局选项：`-f, --file FILE`、`--passphrase PWD`、`-h, --help`。所有命令可用短别名 `ev`。环境变量：`ENV_VAULT_FILE`、`ENV_VAULT_PASSPHRASE`（仅 age 导出/导入）、`ENV_VAULT_LANG=zh|en`。
 
-## 插件函数
+## 安全细节
 
-- `env-vault-load [FILE]`：加载密钥库到当前 shell
-- `env-vault-reload [FILE]`：重新加载
-- `env-vault-unload [FILE]`：移除由密钥库管理的变量
+- 写入走"同目录临时文件（出生即 0600）+ fsync + rename"，失败不动旧文件，无额外明文副本。
+- 导入只做数据解析，**绝不 source/eval**：文件里写 `FOO='$(curl ...)'` 只会成为字面值。
+- 命令行直接传 VALUE 会进 shell history，养成省略 VALUE 隐藏输入的习惯。
+- dotfiles/备份只放 `backup.age`；排除规则示例：
 
-## 脚本化
+  ```gitignore
+  # dotfiles 仓库
+  .local/share/env-vault/
+  ```
 
-避免在命令行传密码（会出现在进程列表），使用环境变量：
+  Timeshift 等系统备份请在其配置中单独排除该目录。
 
-```fish
-set -x ENV_VAULT_PASSPHRASE 'your-pass'
-env-vault set FOO bar
-env-vault passwd                         # ENV_VAULT_PASSPHRASE 作原密码，配合 ENV_VAULT_NEW_PASSPHRASE
+## 开发
+
+```sh
+cargo test --manifest-path rust/Cargo.toml   # Rust 单测 + CLI 集成测试
+fish tests/selftest.fish                      # fish 插件行为
 ```
 
-交互终端执行 `passwd` 时，即使已设置 `ENV_VAULT_PASSPHRASE` 或 gpg-agent 有缓存，也会先要求当场输入原密码；非 TTY 脚本环境以 `ENV_VAULT_PASSPHRASE` / `--passphrase` 为原密码。
+---
 
-## 跨机器迁移
+# English
 
-1. 新机器安装 `gpg`；
-2. 拷贝 `vault.gpg` 到同路径（可选一并拷贝 `.keys` 索引，不拷也不影响）；
-3. 输入密码执行一次 `env-vault-load` 或任意需要解密的命令，全部变量恢复；未带索引时首次 `list` 会解密一次并自动重建 `.keys`。
+**env-vault** keeps a plaintext dotenv vault on the local machine (0600) and uses **age** encryption only for backups/transfer. Shells source the file directly; systemd user services read it via environment.d or EnvironmentFile.
 
-默认密钥库路径遵循 XDG：`$XDG_DATA_HOME/env-vault/vault.gpg`（回退 `~/.local/share/env-vault/vault.gpg`），可用 `ENV_VAULT_FILE` 或 `-f` 覆盖。
-
-备份/迁移用加密格式（无需密码即可拷贝）：
-
-```fish
-env-vault export --format gpg -o backup.gpg
-```
-
-## 安全说明
-
-- 加密：GPG 对称加密（AES-256），S2K SHA-512。
-- S2K 迭代默认 ~3M（约 10ms），可用 `ENV_VAULT_S2K_COUNT` 调高（65M 约 89ms，离线爆破抗性更强）。
-- 密钥库文件权限 600，目录 700。
-- 为支持免密 `list`，变量名（不含值）以明文保存在密钥库旁的 `<密钥库>.keys` 索引文件（权限 600），随每次写入自动重建；删除后下次需解密的命令会再生成。介意变量名泄露者应一并保护好密钥库目录。
-- dotfiles 中建议忽略 `~/.local/share/env-vault/`，仅在私钥/密码受信任时才将加密库纳入版本控制。
-
-## 测试
-
-```fish
-fish tests/selftest.fish
-```
+- Install: `./install.sh` (prebuilt musl binary → cargo fallback); runtime deps: none (age is embedded). `gpg` only needed to migrate an old vault.
+- Quickstart: `env-vault init`, `env-vault set NAME` (hidden prompt), `env-vault integrate bash zsh fish systemd`.
+- Threat model: local protection = file permissions + login + full-disk encryption; **exclude `$XDG_DATA_HOME/env-vault/` from all backup tools**; only `.age` exports leave the machine (standard age, decryptable with `age -d`, AEAD tamper detection).
+- Migration from gpg: `env-vault import vault.gpg` (enter old passphrase), verify, integrate, then remove old files yourself.

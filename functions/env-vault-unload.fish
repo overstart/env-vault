@@ -1,13 +1,10 @@
-# 移除由密钥库管理的全部变量。
-# 直接从密钥库获取键名（复用 env-vault list），避免变量已存在于 shell 时差集失效。
+# 移除由密钥库管理的全部变量（键名直接读自明文库，免口令）。
 # 用法: env-vault-unload [FILE]
 function env-vault-unload
-    set -l file (__env-vault-file $argv)
-    if not test -f $file
-        echo "env-vault-unload: 找不到密钥库 $file" >&2
-        return 1
-    end
-    set -l names (env-vault --file $file list 2>/dev/null)
+    set -l q
+    set -q argv[1]; and set q --file $argv[1]
+    set -l names (env-vault $q list 2>/dev/null)
+    or return 0
     for n in $names
         set -e $n
     end
