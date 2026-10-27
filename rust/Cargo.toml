@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 description = "Plaintext-local, age-encrypted environment variable vault for POSIX shells and systemd"
 license = "MIT"
-repository = "https://github.com/overstart/fish-env-vault"
+repository = "https://github.com/overstart/env-vault"
 readme = "../README.md"
 
 [dependencies]

@@ -55,12 +55,17 @@ fn integrate_posix(rc: &Path, vault: &Path) -> Result<()> {
 
 fn fish_confd_content() -> &'static str {
     "# env-vault managed snippet; binary/missing vault fails silently.\n\
-     command -q env-vault 2>/dev/null; and env-vault export --format fish 2>/dev/null | source\n"
+     if command -q ev 2>/dev/null\n\
+         ev export --format fish 2>/dev/null | source\n\
+     else\n\
+         command -q env-vault 2>/dev/null\n\
+             and env-vault export --format fish 2>/dev/null | source\n\
+     end\n"
 }
 
 fn integrate_fish(_vault: &Path) -> Result<()> {
     let path = home()?.join(".config/fish/conf.d/env-vault.fish");
-    // fisher/install.sh 已提供该文件（可能是软链，直接写会穿透改仓库文件），已存在即跳过。
+    // install.sh（或 fisher 等 fish 包管理方式）已提供该文件（可能是软链，直接写会穿透改仓库文件），已存在即跳过。
     if path.exists() || fs::symlink_metadata(&path).is_ok() {
         return Ok(());
     }

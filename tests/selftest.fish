@@ -1,4 +1,4 @@
-# env-vault fish 插件层自测：conf.d 三态 + load/reload/unload。
+# env-vault fish 集成层自测：conf.d 三态 + load/reload/unload。
 # 依赖：已构建的 Rust 二进制（cargo build），fish 在 PATH 中。
 # 用法: fish tests/selftest.fish
 set -l repo (dirname (status filename))/..

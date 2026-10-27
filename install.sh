@@ -1,14 +1,14 @@
 #!/usr/bin/env sh
-# 安装 env-vault：fish 插件软链 + Rust 二进制。
+# 安装 env-vault：Rust 二进制 + fish 集成文件软链（conf.d/functions/completions）。
 # 二进制获取顺序：已安装则跳过 → 下载 GitHub Releases 预编译包（musl）→ cargo 本地编译。
 set -eu
 
 SRC=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 FISH_DST="$HOME/.config/fish"
 BIN_DST="$HOME/.local/bin"
-GITHUB_REPO="overstart/fish-env-vault"
+GITHUB_REPO="overstart/env-vault"
 
-# 1) fish 插件文件（conf.d/functions/completions）
+# 1) fish 集成文件（conf.d/functions/completions；bash/zsh/systemd 由 ev integrate 接线）
 for d in conf.d functions completions; do
     mkdir -p "$FISH_DST/$d"
     for f in "$SRC"/$d/*.fish; do
@@ -62,13 +62,13 @@ else
         else
             echo ">> 安装失败：无预编译包且未安装 cargo。" >&2
             echo "   安装 Rust: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh" >&2
-            echo "   fish 插件文件已就绪，装好二进制后即可使用。" >&2
+            echo "   fish 集成文件已就绪，装好二进制后即可使用。" >&2
             exit 1
         fi
     fi
 fi
 
-echo ">> fish 插件已链接到 $FISH_DST"
+echo ">> fish 集成文件已链接到 $FISH_DST"
 echo ">> 完成。接下来："
 echo "   1. env-vault init"
 echo "   2. env-vault integrate bash zsh fish systemd   # 按需选择"
