@@ -21,7 +21,7 @@
 | 接入层 | rc 托管块、fish conf.d 管道、environment.d 软链、per-service drop-in | 把 `vault.env` 接到各消费方；全部由 `ev integrate` 幂等生成 |
 | 工具层 | Rust 单二进制 `ev` | 管理命令、dotenv 解析/渲染、原子写入、age 加解密、接线 |
 | 存储层 | `$XDG_DATA_HOME/env-vault/vault.env` | 本机唯一事实源，标准 dotenv 文本 |
-| 边界层 | `backup.age`（可被标准 age/rage 解密）、旧 `vault.gpg`（仅迁移） | 文件离开本机时的唯一形态 |
+| 边界层 | `backup.age`（可被标准 age/rage 解密） | 文件离开本机时的唯一形态 |
 
 关键设计：**接入层与存储层之间没有任何守护进程或解密服务**。bash/zsh 与 systemd 直接读文本文件，`ev` 二进制只在"管理"和"fish 语法适配"时才出现。
 
@@ -62,7 +62,7 @@
 - 导出 `ev export --format age` 时现场输两遍口令，用 age 的 scrypt 口令派生 + XChaCha20-Poly1305（AEAD 认证加密）加密，产物是标准 age 文件，`age -d` / `rage -d` 可独立解密，不锁定本工具。
 - 副本被翻转一个字节都会在解密时因完整性校验失败而被拒；错误口令同样失败，不输出任何明文。
 - 换机流程：新机 `ev init` 先建本机库，再 `ev import backup.age` 输口令还原。
-- 旧版 GPG 密钥库：`ev import vault.gpg` 仅在迁移时调用一次 `gpg -d`（gpg 是可选依赖，缺失时错误信息给出手工解密命令），解密后的旧 `set -gx` fish 行由内置解析器剥前缀转换。日常路径没有任何 gpg/age 外部进程。
+- 加解密全程在二进制内的 age crate 完成，不 shell out 任何外部加密进程。
 
 ## 6. integrate 接线机理
 

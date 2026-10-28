@@ -14,7 +14,7 @@
 
 ## 安装
 
-依赖：Linux；**无运行时依赖**（age 已编译进二进制）。从旧版 gpg 库迁移时才需要 `gpg`。
+依赖：Linux；**无运行时依赖**（age 已编译进二进制）。
 
 ```sh
 ./install.sh
@@ -124,20 +124,6 @@ ev import backup.age
 
 `backup.age` 是标准 age 格式，不装本工具也能解：`age -d backup.age`（在终端交互执行，口令从 TTY 输入）。其余导出格式：`dotenv`（默认）、`sh`（`export` 行，供 `eval`）、`fish`（`set -gx` 行）。
 
-## 从旧版（vault.gpg）迁移
-
-```fish
-ev init                                                 # 先建本机明文库
-ev import ~/.local/share/env-vault/vault.gpg            # 输旧库口令；本机需有 gpg
-ev list                                                 # 核对键值
-ev integrate bash zsh fish systemd
-# 确认无误后自行删除旧材料（工具不会替你删密钥）：
-rm ~/.local/share/env-vault/vault.gpg ~/.local/share/env-vault/vault.gpg.keys
-rm ~/.config/fish/conf.d/00-env-vault-pass.fish
-```
-
-无 gpg 的机器可手工解密后导入明文：`gpg -d --pinentry-mode loopback vault.gpg > vault.env && ev init && ev import vault.env`。
-
 ## 命令
 
 | 命令 | 说明 |
@@ -148,7 +134,7 @@ rm ~/.config/fish/conf.d/00-env-vault-pass.fish
 | `get NAME` | 查看值 |
 | `list [--values]` | 列键名（`--values` 连值） |
 | `rm NAME... [--force]` | 删除 |
-| `import FILE [--force]` | 从 dotenv/fish/`.age`/旧 `.gpg` 导入 |
+| `import FILE [--force]` | 从 dotenv/fish/`.age` 导入 |
 | `export [--format dotenv\|sh\|fish\|age] [-o FILE]` | 导出 |
 | `integrate [bash\|zsh\|fish\|systemd]...` | 幂等接入；无参数对全部目标接线 |
 | `path` | 显示库路径 |
@@ -185,12 +171,11 @@ fish tests/selftest.fish                      # fish 集成层行为
 
 **env-vault** keeps a plaintext dotenv vault on the local machine (0600) and uses **age** encryption only for backups/transfer. The command is `ev` (full name `env-vault`, same arguments). Shells source the file directly; systemd user services read it via an environment.d symlink or EnvironmentFile.
 
-- Install: `./install.sh` (existing binary on PATH is skipped → prebuilt musl download → `cargo install` fallback); runtime deps: none (age is embedded). `gpg` is needed only to migrate an old vault. `cargo binstall env-vault` also works; the `ev` symlink is created by install.sh only.
+- Install: `./install.sh` (existing binary on PATH is skipped → prebuilt musl download → `cargo install` fallback); runtime deps: none (age is embedded). `cargo binstall env-vault` also works; the `ev` symlink is created by install.sh only.
 - Uninstall: `./uninstall.sh` removes the binary, `ev` symlink, rc managed blocks, fish integration files and the environment.d symlink, but keeps the vault; `--purge` also deletes `vault.env` (back up with `ev export --format age` first).
 - Quickstart: `ev init`, `ev set NAME` (hidden prompt; or pipe via stdin), `ev integrate bash zsh fish systemd`.
 - Consumers: bash/zsh source the dotenv directly; fish gets it via the binary (`env-vault-load/-reload/-unload` for manual control); systemd globally via `~/.config/environment.d/99-env-vault.conf` symlink (run `daemon-reexec`, restart running services), or per-service `EnvironmentFile=-%h/.local/share/env-vault/vault.env`.
 - After edits: new shells pick them up automatically; for systemd run `systemctl --user daemon-reexec` and restart services. Undo `integrate` by deleting the `# >>> env-vault >>>` block in rc files and the environment.d symlink.
 - Backups/new machine: `ev export --format age -o backup.age`; on the new machine run `ev init` **first**, then `ev import backup.age`. Standard age format — `age -d backup.age` decrypts without this tool.
 - Threat model: local protection = file permissions + login + full-disk encryption; **exclude `$XDG_DATA_HOME/env-vault/` from every backup tool**; only `.age` exports leave the machine (AEAD tamper detection). Prefer `ENV_VAULT_PASSPHRASE` over `--passphrase` in scripts (process list).
-- gpg migration: `ev init`, then `ev import vault.gpg` (enter old passphrase), verify with `list`, integrate, and remove old files yourself.
 - Architecture: [docs/architecture.md](docs/architecture.md).

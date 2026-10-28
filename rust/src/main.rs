@@ -313,12 +313,6 @@ fn cmd_import(
             let text = String::from_utf8(plain).map_err(|_| die("解密内容不是 UTF-8 文本"))?;
             dotenv::parse_dotenv(&text)?
         }
-        "gpg" => {
-            let pass = crypto::passphrase_from_env_or_flag(cli_pass);
-            let plain = crypto::gpg_decrypt(src, pass)?;
-            let text = String::from_utf8(plain).map_err(|_| die("解密内容不是 UTF-8 文本"))?;
-            detect_and_parse(&text)?
-        }
         _ => {
             let text = fs::read_to_string(src)
                 .with_context(|| format!("读取文件失败: {}", src.display()))?;

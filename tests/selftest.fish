@@ -1,8 +1,12 @@
 # env-vault fish 集成层自测：conf.d 三态 + load/reload/unload。
 # 依赖：已构建的 Rust 二进制（cargo build），fish 在 PATH 中。
 # 用法: fish tests/selftest.fish
+# 二进制在 workspace 根 target/ 下（rust/target 是旧布局遗留，仅作兜底）
 set -l repo (dirname (status filename))/..
-set -l bin $repo/rust/target/debug/env-vault
+set -l bin $repo/target/debug/env-vault
+if not test -x $bin
+    set bin $repo/rust/target/debug/env-vault
+end
 if not test -x $bin
     echo "先执行: cargo build --manifest-path $repo/rust/Cargo.toml" >&2
     exit 1

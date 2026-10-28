@@ -1,6 +1,6 @@
 <mxfile host="localhost" pages="4">
   <diagram id="7zh2c5jl-z93t" name="五层架构总览">
-    <mxGraphModel dx="1523" dy="790" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1546" dy="733" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -56,13 +56,10 @@
           <mxGeometry height="80" width="780" x="20" y="540" as="geometry" />
         </mxCell>
         <mxCell id="b2" parent="bb" style="rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;whiteSpace=wrap;html=1;" value="标准 age / rage CLI&lt;br&gt;独立解密互通" vertex="1">
-          <mxGeometry height="40" width="220" x="14" y="28" as="geometry" />
+          <mxGeometry height="40" width="240" x="140" y="26" as="geometry" />
         </mxCell>
         <mxCell id="b1" parent="bb" style="rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;whiteSpace=wrap;html=1;" value="backup.age&lt;br&gt;age 认证加密副本" vertex="1">
           <mxGeometry height="40" width="150" x="560" y="28" as="geometry" />
-        </mxCell>
-        <mxCell id="b3" parent="bb" style="rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;whiteSpace=wrap;html=1;" value="旧 vault.gpg（一次性迁移）&lt;br&gt;import 解析旧 set -gx 行" vertex="1">
-          <mxGeometry height="48" width="152" x="378" y="24" as="geometry" />
         </mxCell>
         <mxCell id="store" parent="1" style="shape=cylinder;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;whiteSpace=wrap;html=1;" value="vault.env — 本机唯一事实源（明文 dotenv，600 / 700）" vertex="1">
           <mxGeometry height="58" width="300" x="260" y="452" as="geometry" />
@@ -134,15 +131,6 @@
               <mxPoint x="716" y="430" />
               <mxPoint x="716" y="522" />
               <mxPoint x="660" y="522" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="e15" edge="1" parent="1" source="t5" style="edgeStyle=orthogonalEdgeStyle;html=1;rounded=0;strokeColor=#7f7f7f;dashed=1;dashPattern=6 4;endArrow=block;fontSize=10;exitX=0.1;exitY=1;entryX=0.5;entryY=0;" target="b3" value="gpg -d">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="634" y="434" />
-              <mxPoint x="634" y="510" />
-              <mxPoint x="474" y="510" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -441,9 +429,6 @@
               <mxPoint x="450" y="352" />
             </Array>
           </mxGeometry>
-        </mxCell>
-        <mxCell id="mig" parent="1" style="rounded=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;whiteSpace=wrap;html=1;" value="旧库一次性迁移：vault.gpg → ev import（内部调 gpg -d，gpg 为可选依赖）→ 解析旧 set -gx 行 → vault.env｜日常路径无任何 gpg/age 外部进程" vertex="1">
-          <mxGeometry height="50" width="760" x="20" y="460" as="geometry" />
         </mxCell>
         <mxCell id="batk" edge="1" parent="1" source="ba" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#444444;fontSize=10;endArrow=block;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="tk" value="git / U 盘 / 云盘 / 备份代理">
           <mxGeometry relative="1" as="geometry" />

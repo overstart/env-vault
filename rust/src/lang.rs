@@ -116,7 +116,7 @@ pub fn help_text() -> String {
   get NAME                            查看变量值
   list [--values]                     列出变量名（--values 连值一起）
   rm NAME... [--force]                删除变量
-  import FILE [--force]               从 .env/.fish/.age/.gpg 导入（.gpg 仅迁移用）
+  import FILE [--force]               从 .env/.fish/.age 导入
   export [--format dotenv|sh|fish|age] [-o FILE]
   integrate [bash|zsh|fish|systemd]... 一键接入 shell 启动与 systemd
   path                                显示密钥库路径
@@ -139,7 +139,7 @@ Commands:
   get NAME                            Print a variable value
   list [--values]                     List variable names (--values includes values)
   rm NAME... [--force]                Remove variables
-  import FILE [--force]               Import from .env/.fish/.age/.gpg (.gpg = migration only)
+  import FILE [--force]               Import from .env/.fish/.age
   export [--format dotenv|sh|fish|age] [-o FILE]
   integrate [bash|zsh|fish|systemd]... Wire into shell startup / systemd
   path                                Print vault path

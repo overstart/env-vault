@@ -1,10 +1,8 @@
-//! 边界加密：age（scrypt 口令 + XChaCha20-Poly1305，AEAD）。
-//! 旧 vault.gpg 的迁移路径 shell out gpg；日常路径不依赖任何外部加密工具。
+//! 边界加密：age（scrypt 口令 + XChaCha20-Poly1305，AEAD）。无任何外部加密工具依赖。
 
 use std::io::{BufReader, Read, Write};
-use std::process::{Command, Stdio};
 
-use age::secrecy::{ExposeSecret, SecretString};
+use age::secrecy::SecretString;
 use anyhow::{bail, Context, Result};
 
 pub fn passphrase_from_env_or_flag(cli: Option<String>) -> Option<SecretString> {
@@ -46,37 +44,3 @@ pub fn decrypt_age(ciphertext: &[u8], passphrase: &SecretString) -> Result<Vec<u
     }
 }
 
-/// 旧版 gpg 对称加密库迁移。gpg 缺失时给出手工命令。
-pub fn gpg_decrypt(path: &std::path::Path, passphrase: Option<SecretString>) -> Result<Vec<u8>> {
-    let mut cmd = Command::new("gpg");
-    cmd.args(["-d", "--quiet", "--batch", "--yes", "--pinentry-mode", "loopback"]);
-    if passphrase.is_some() {
-        cmd.arg("--passphrase-fd").arg("0");
-        cmd.stdin(Stdio::piped());
-    }
-    cmd.arg("--").arg(path);
-    let mut child = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                anyhow::anyhow!(
-                    "未找到 gpg，无法迁移旧库。可手工执行：\n  gpg -d --pinentry-mode loopback '{}' > vault.env\n然后再导入该明文文件",
-                    path.display()
-                )
-            } else {
-                anyhow::Error::new(e).context("启动 gpg 失败")
-            }
-        })?;
-    if let Some(pass) = &passphrase {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = writeln!(stdin, "{}", pass.expose_secret());
-        }
-    }
-    let output = child.wait_with_output().context("等待 gpg 失败")?;
-    if !output.status.success() {
-        bail!("gpg 解密失败（口令错误或文件损坏）");
-    }
-    Ok(output.stdout)
-}
