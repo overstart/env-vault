@@ -1,0 +1,10 @@
+# 项目级 worktrunk 钩子：只作用于本仓库，随仓库走。
+# 首次执行需要批准：wt config approvals add --all -y；或 wt merge -y。
+[pre-merge]
+ci-gate = "ci-run --path {{ cwd }} --target {{ target }} --wait"
+
+[post-merge]
+ci-clean = "ci-run clean --path {{ repo_path }} --gc"
+
+[post-remove]
+ci-clean = "ci-run clean --path {{ repo_path }} --gc"
