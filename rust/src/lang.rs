@@ -27,6 +27,8 @@ pub struct Msg {
     pub integrate_skip: &'static str,
     pub integrate_bad_target: &'static str,
     pub systemd_hint: &'static str,
+    pub systemd_dropin_written: &'static str,
+    pub systemd_service_hint: &'static str,
     pub need_value: &'static str,
 }
 
@@ -54,6 +56,8 @@ const ZH: Msg = Msg {
     integrate_skip: "已存在，跳过: ",
     integrate_bad_target: "未知 integrate 目标（bash|zsh|fish|systemd）: ",
     systemd_hint: "提示: 重新登录或执行 systemctl --user daemon-reexec 后，新服务生效；已运行服务需 restart",
+    systemd_dropin_written: "已写入 per-service drop-in:",
+    systemd_service_hint: "提示: 执行 systemctl --user daemon-reload && systemctl --user restart <服务> 生效；密钥经 EnvironmentFile 进入进程环境，不出现在命令行(ps/systemctl status)",
     need_value: "需要变量值（无 TTY 时从 stdin 提供）",
 };
 
@@ -81,6 +85,8 @@ const EN: Msg = Msg {
     integrate_skip: "Already present, skipped: ",
     integrate_bad_target: "Unknown integrate target (bash|zsh|fish|systemd): ",
     systemd_hint: "Hint: log in again or run `systemctl --user daemon-reexec`; restart already-running services",
+    systemd_dropin_written: "Wrote per-service drop-in:",
+    systemd_service_hint: "Hint: run `systemctl --user daemon-reload && systemctl --user restart <service>`; keys are passed via EnvironmentFile into the process environment, not the command line (ps/systemctl status)",
     need_value: "Value required (provide via stdin when not on a TTY)",
 };
 
@@ -119,6 +125,9 @@ pub fn help_text() -> String {
   import FILE [--force]               从 .env/.fish/.age 导入
   export [--format dotenv|sh|fish|age] [-o FILE]
   integrate [bash|zsh|fish|systemd]... 一键接入 shell 启动与 systemd
+    systemd 可选 --service NAME[.service]（可重复）：只给指定服务写
+    EnvironmentFile drop-in（最小权限，密钥不进命令行）；不带 --service
+    则创建全局 environment.d 软链（所有用户服务/GUI 继承全部密钥）
   path                                显示密钥库路径
 
 环境变量:
@@ -142,6 +151,10 @@ Commands:
   import FILE [--force]               Import from .env/.fish/.age
   export [--format dotenv|sh|fish|age] [-o FILE]
   integrate [bash|zsh|fish|systemd]... Wire into shell startup / systemd
+    systemd accepts --service NAME[.service] (repeatable): write a per-service
+    EnvironmentFile drop-in (least privilege; keys stay off the command line).
+    Without --service it creates the global environment.d symlink, exposing all
+    keys to every user service and GUI app.
   path                                Print vault path
 
 Environment:

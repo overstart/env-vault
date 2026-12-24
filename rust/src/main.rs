@@ -81,6 +81,10 @@ enum Cmd {
     },
     Integrate {
         targets: Vec<String>,
+        /// For systemd target: write a per-service drop-in instead of the
+        /// global environment.d symlink. Repeatable.
+        #[arg(long = "service", value_name = "NAME")]
+        services: Vec<String>,
     },
     Path,
     #[command(external_subcommand)]
@@ -118,7 +122,7 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Rm { names, force } => cmd_rm(&path, names, force),
         Cmd::Import { src, force } => cmd_import(&path, &src, force, cli.passphrase),
         Cmd::Export { format, output } => cmd_export(&path, &format, output, cli.passphrase),
-        Cmd::Integrate { targets } => cmd_integrate(&path, targets),
+        Cmd::Integrate { targets, services } => cmd_integrate(&path, targets, services),
         Cmd::Path => {
             println!("{}", path.display());
             Ok(())
@@ -394,19 +398,28 @@ fn cmd_export(
     }
 }
 
-fn cmd_integrate(path: &std::path::Path, targets: Vec<String>) -> Result<()> {
+fn cmd_integrate(
+    path: &std::path::Path,
+    targets: Vec<String>,
+    services: Vec<String>,
+) -> Result<()> {
     const VALID: [&str; 4] = ["bash", "zsh", "fish", "systemd"];
     if let Some(bad) = targets.iter().find(|t| !VALID.contains(&t.as_str())) {
         return Err(die(&format!("{}{}", t().integrate_bad_target, bad)));
     }
-    let (changed, skipped) = integrate::run(&targets, path)?;
+    let (changed, skipped, dropins) = integrate::run(&targets, &services, path)?;
     if !changed.is_empty() {
         println!("{}{}", t().integrate_done, changed.join(" "));
     }
     if !skipped.is_empty() {
         println!("{}{}", t().integrate_skip, skipped.join(" "));
     }
-    if targets.iter().any(|x| x == "systemd") || targets.is_empty() {
+    if !dropins.is_empty() {
+        for d in &dropins {
+            println!("{} {}", t().systemd_dropin_written, d.display());
+        }
+        println!("{}", t().systemd_service_hint);
+    } else if targets.iter().any(|x| x == "systemd") || targets.is_empty() {
         println!("{}", t().systemd_hint);
     }
     Ok(())

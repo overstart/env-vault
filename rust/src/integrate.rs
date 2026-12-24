@@ -93,6 +93,40 @@ fn integrate_systemd(vault: &Path) -> Result<()> {
     Ok(())
 }
 
+/// 规范化 systemd 单元名：允许 `agentmemory` 或 `agentmemory.service`，
+/// 拒绝路径分隔符与空白，避免 `--service ../../etc/x` 写出用户目录。
+fn normalize_service_name(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    let name = trimmed.strip_suffix(".service").unwrap_or(trimmed);
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.starts_with('.')
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '_' | '-' | '.'))
+    {
+        bail!("非法 systemd 服务名: {raw}（应为 name 或 name.service）");
+    }
+    Ok(format!("{name}.service"))
+}
+
+/// 为单个用户服务写 drop-in，通过 systemd 原生 EnvironmentFile 注入密钥，
+/// 避免把变量放进 ExecStart argv（那会出现在 ps/cmdline/systemctl status）。
+/// 文件用托管标记块包裹，vault 路径变化时重复执行可幂等更新。
+fn integrate_systemd_service(vault: &Path, service: &str) -> Result<PathBuf> {
+    let unit = normalize_service_name(service)?;
+    let dropin_dir = home()?.join(".config/systemd/user").join(format!("{unit}.d"));
+    fs::DirBuilder::new().recursive(true).create(&dropin_dir)?;
+    let path = dropin_dir.join("10-env-vault.conf");
+    let body = format!(
+        "[Service]\n# env-vault managed; do not edit between markers\nEnvironmentFile=-{}\n",
+        vault.display()
+    );
+    upsert_block(&path, &body)?;
+    Ok(path)
+}
+
 const TARGETS: [&str; 4] = ["bash", "zsh", "fish", "systemd"];
 
 fn posix_already_done(rc: &Path, vault: &Path) -> bool {
@@ -109,8 +143,12 @@ fn posix_already_done(rc: &Path, vault: &Path) -> bool {
     content[a..b].contains(&line)
 }
 
-/// 返回（发生变更的目标，已是目标状态的目标）。
-pub fn run(targets: &[String], vault: &Path) -> Result<(Vec<String>, Vec<String>)> {
+/// 返回（发生变更的目标，已是目标状态的目标，生成的 drop-in 路径）。
+pub fn run(
+    targets: &[String],
+    services: &[String],
+    vault: &Path,
+) -> Result<(Vec<String>, Vec<String>, Vec<PathBuf>)> {
     for t in targets {
         if !TARGETS.contains(&t.as_str()) {
             bail!("{}", t);
@@ -122,6 +160,7 @@ pub fn run(targets: &[String], vault: &Path) -> Result<(Vec<String>, Vec<String>
     let h = home()?;
     let mut changed = Vec::new();
     let mut skipped = Vec::new();
+    let mut dropins = Vec::new();
 
     let mut apply = |name: &str, already: bool, f: &dyn Fn() -> Result<()>| -> Result<()> {
         if !wanted(name) {
@@ -135,6 +174,36 @@ pub fn run(targets: &[String], vault: &Path) -> Result<(Vec<String>, Vec<String>
         }
         Ok(())
     };
+
+    // 带 --service 时走最小权限：只生成 per-service drop-in，不创建把全部
+    // 密钥注入所有用户服务/GUI 的全局 environment.d 软链。
+    if !services.is_empty() {
+        if !wanted("systemd") && !targets.is_empty() {
+            bail!("--service 需配合 systemd 目标：env-vault integrate systemd --service <name>");
+        }
+        for svc in services {
+            let unit = normalize_service_name(svc)?;
+            let dropin = h
+                .join(".config/systemd/user")
+                .join(format!("{unit}.d"))
+                .join("10-env-vault.conf");
+            let already = dropin
+                .try_exists()
+                .ok()
+                .unwrap_or(false)
+                && fs::read_to_string(&dropin)
+                    .map(|c| c.contains(&format!("EnvironmentFile=-{}", vault.display())))
+                    .unwrap_or(false);
+            let written = integrate_systemd_service(&vault, svc)?;
+            dropins.push(written);
+            if already {
+                skipped.push(format!("systemd:{unit}"));
+            } else {
+                changed.push(format!("systemd:{unit}"));
+            }
+        }
+        return Ok((changed, skipped, dropins));
+    }
 
     if wanted("bash") {
         let rc = h.join(".bashrc");
@@ -157,5 +226,5 @@ pub fn run(targets: &[String], vault: &Path) -> Result<(Vec<String>, Vec<String>
         apply("systemd", already, &|| integrate_systemd(&vault))?;
     }
 
-    Ok((changed, skipped))
+    Ok((changed, skipped, dropins))
 }

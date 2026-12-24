@@ -74,25 +74,29 @@ command -q ev 2>/dev/null
 
 ### systemd user 服务
 
-两档可选：
+两档可选，**推荐 per-service 最小权限**：
 
-1. **全局（推荐，等价 .bashrc 心智）**：`ev integrate systemd` 创建软链
+1. **per-service（推荐）**：给指定服务写 drop-in，只对该服务暴露密钥
+
+   ```sh
+   ev integrate systemd --service agentmemory.service   # 可重复 --service a --service b
+   # 生成 ~/.config/systemd/user/agentmemory.service.d/10-env-vault.conf：
+   #   [Service]
+   #   EnvironmentFile=-/home/you/.local/share/env-vault/vault.env
+   systemctl --user daemon-reload && systemctl --user restart agentmemory.service
+   ```
+
+   改库后 restart 服务即生效。使用自定义 `ENV_VAULT_FILE` 路径时写入的是绝对路径（systemd 不展开普通环境变量）。
+
+   > ⚠️ **不要在 `ExecStart=` 里用 `/usr/bin/env KEY=${VAR} ...` 改名注入**：bash 展开后密钥会进入进程命令行，`ps`、`/proc/<pid>/cmdline`、`systemctl status` 都能看到明文。让 systemd 通过 `EnvironmentFile=` 把变量放进进程环境块（仅进程所有者可读 `/proc/<pid>/environ`），或让应用直接读取 vault 里已有的变量名。
+
+2. **全局（方便但暴露面大）**：`ev integrate systemd`（不带 `--service`）创建软链
 
    ```
    ~/.config/environment.d/99-env-vault.conf → ~/.local/share/env-vault/vault.env
    ```
 
-   user manager 启动时读入，**所有 user 服务与图形会话应用**自动继承。改库后需重新登录或 `systemctl --user daemon-reexec`，已运行服务另需 restart。ssh 直登的 shell 不经 user manager，仍走上面的 rc 片段。
-
-2. **最小权限（备选）**：单个服务 drop-in
-
-   ```ini
-   # ~/.config/systemd/user/<服务>.service.d/env-vault.conf
-   [Service]
-   EnvironmentFile=-%h/.local/share/env-vault/vault.env
-   ```
-
-   只对该服务暴露；改库后 restart 服务即生效。使用自定义 `ENV_VAULT_FILE` 路径时必须写绝对路径（systemd 不展开普通环境变量）。
+   user manager 启动时读入，**所有 user 服务与图形会话应用**自动继承**全部**密钥（任一被攻破的 GUI/插件进程都能读到）。改库后需重新登录或 `systemctl --user daemon-reexec`，已运行服务另需 restart。ssh 直登的 shell 不经 user manager，仍走上面的 rc 片段。
 
 含物理换行的值在 systemd EnvironmentFile/environment.d 中不受支持（systemd 限制），保存时会 warning；sh/fish 路径完整支持。
 
@@ -109,7 +113,8 @@ command -q ev 2>/dev/null
 
 - bash/zsh：删除 rc 文件中 `# >>> env-vault >>>` 与 `# <<< env-vault <<<` 之间的托管块；
 - fish：删除 `~/.config/fish/conf.d/env-vault.fish`（通过 fisher 安装的由 fisher 卸载处理）；
-- systemd：`rm ~/.config/environment.d/99-env-vault.conf`，再 `systemctl --user daemon-reexec` 并 restart 相关服务。
+- systemd 全局：`rm ~/.config/environment.d/99-env-vault.conf`，再 `systemctl --user daemon-reexec` 并 restart 相关服务；
+- systemd per-service：删除对应 `~/.config/systemd/user/<服务>.service.d/10-env-vault.conf`，再 `systemctl --user daemon-reload && systemctl --user restart <服务>`。
 
 ## 边界加密：备份、同步、换机
 

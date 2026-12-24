@@ -171,3 +171,61 @@ fn integrate_is_idempotent() {
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&r.stdout), "y");
 }
+
+#[test]
+fn integrate_systemd_service_dropin() {
+    let dir = TempDir::new().unwrap();
+    cmd().envs(env(&dir)).args(["init"]).assert().success();
+    cmd().envs(env(&dir)).args(["set", "X", "y"]).assert().success();
+
+    // --service 生成 per-service drop-in，且不创建全局 environment.d 软链
+    cmd()
+        .envs(env(&dir))
+        .args(["integrate", "systemd", "--service", "agentmemory"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("agentmemory.service"));
+
+    let dropin = dir
+        .path()
+        .join(".config/systemd/user/agentmemory.service.d/10-env-vault.conf");
+    let content = fs::read_to_string(&dropin).unwrap();
+    let vault = dir.path().join("data/vault.env");
+    assert!(content.contains("[Service]"));
+    assert!(content.contains(&format!("EnvironmentFile=-{}", vault.display())));
+
+    // 最小权限路径不应落地全局软链
+    assert!(!dir.path().join(".config/environment.d/99-env-vault.conf").exists());
+
+    // 重复执行幂等：仍只有一个托管块、文件不重复追加
+    cmd()
+        .envs(env(&dir))
+        .args(["integrate", "systemd", "--service", "agentmemory.service"])
+        .assert()
+        .success();
+    let content2 = fs::read_to_string(&dropin).unwrap();
+    assert_eq!(content2.matches("# >>> env-vault >>>").count(), 1);
+    assert_eq!(content2, content);
+
+    // 可重复 --service 生成多个单元
+    cmd()
+        .envs(env(&dir))
+        .args(["integrate", "systemd", "--service", "a.service", "--service", "b"])
+        .assert()
+        .success();
+    assert!(dir
+        .path()
+        .join(".config/systemd/user/a.service.d/10-env-vault.conf")
+        .exists());
+    assert!(dir
+        .path()
+        .join(".config/systemd/user/b.service.d/10-env-vault.conf")
+        .exists());
+
+    // 拒绝路径穿越/非法服务名
+    cmd()
+        .envs(env(&dir))
+        .args(["integrate", "systemd", "--service", "../evil"])
+        .assert()
+        .failure();
+}
